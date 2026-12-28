@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Автор и Андрей: Ледяная Арена</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #0c1f3a 0%, #050b16 62%, #020409 100%);
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    .glass {
+      background: rgba(7, 17, 34, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(125, 211, 252, 0.24);
+    }
+
+    .ice-glow {
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.26), inset 0 0 18px rgba(125, 211, 252, 0.08);
+    }
+
+    .arena-grid {
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    .game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      position: relative;
+      z-index: 1;
+    }
+
+    .btn-game {
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .btn-game:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .btn-game:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .lobby-btn {
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+    }
+
+    /* Жёсткое скрытие лобби во время боя и модалок */
+    #lobbyScreen.lobby-closed,
+    #lobbyScreen.hidden,
+    body.in-battle #lobbyScreen {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      opacity: 0 !important;
+    }
+
+    #dialogueModal.hidden,
+    #victoryScreen.hidden,
+    #gameoverScreen.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    .touch-pad {
+      display: none;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      .touch-pad.active-pad {
+        display: grid;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col w-screen h-screen overflow-hidden">
+  <!-- Верхняя панель HUD -->
+  <header id="hudBar" class="w-full px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 glass z-30 shrink-0">
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+      <div class="px-3 py-1 rounded-xl bg-sky-500/15 border border-sky-400/40 text-xs sm:text-sm font-extrabold text-sky-200">
+        Ур. <span id="hudLevel">1</span>/40
+      </div>
+
+      <div class="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-700/70">
+        <span class="text-xs font-bold text-cyan-200 whitespace-nowrap">HP</span>
+        <div class="w-24 sm:w-36 h-2.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hudHpFill" class="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-all duration-150" style="width: 100%"></div>
+        </div>
+        <span id="hudHpText" class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">900/900</span>
+      </div>
+
+      <div class="px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs font-semibold text-slate-200">
+        Враги: <span id="hudEnemies" class="text-rose-300 font-bold">0</span>
+      </div>
+
+      <div id="hudAndreyBox" class="px-2.5 py-1 rounded-xl bg-slate-900/70 border border-slate-600/40 text-xs font-semibold text-slate-400">
+        Андрей: <span id="hudAndreyStatus">ждёт (10 ур.)</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <div id="hudCoinsBox" class="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-400/45 flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-amber-200">
+        <span>🪙</span>
+        <span id="hudCoins">0</span>
+      </div>
+
+      <button id="btnScaleMode" type="button" class="btn-game px-2.5 py-1 rounded-xl text-xs font-semibold bg-indigo-950/90 border border-indigo-400/40 text-indigo-200 hover:bg-indigo-900" title="Переключить режим масштабирования">
+        Баланс: Safe
+      </button>
+      <button id="btnSound" type="button" class="btn-game px-2.5 py-1 rounded-xl text-xs font-semibold bg-slate-800/90 border border-slate-600/50 text-slate-200 hover:bg-slate-700">
+        Звук: ВКЛ
+      </button>
+      <button id="btnRestart" type="button" class="btn-game px-2.5 py-1 rounded-xl text-xs font-semibold bg-rose-950/80 border border-rose-400/40 text-rose-200 hover:bg-rose-900">
+        Сброс
+      </button>
+    </div>
+  </header>
+
+  <!-- Основная сцена -->
+  <main class="relative flex-1 w-full overflow-hidden arena-grid">
+    <canvas id="gameCanvas" class="game-canvas"></canvas>
+
+    <!-- Интерактивный оверлей ЛОББИ (без полноэкранного перехвата кликов) -->
+    <div id="lobbyScreen" class="fixed inset-x-0 top-[54px] bottom-0 z-20 pointer-events-none">
+      <!-- Кнопка «Играть» и переключение оружия под Автором по центру -->
+      <div class="pointer-events-auto absolute left-1/2 top-[59%] -translate-x-1/2 flex flex-col items-center gap-2.5 w-[min(92vw,360px)]">
+        <button id="btnPlay" type="button" class="lobby-btn btn-game px-8 py-3 rounded-2xl font-extrabold text-base sm:text-lg bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-500 text-slate-950 border border-cyan-200/60 ice-glow">
+          ▶ Играть (Ур. <span id="lobbyLevelNum">1</span>)
+        </button>
+
+        <button id="btnToggleWeapon" type="button" class="lobby-btn btn-game px-5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-slate-900/90 hover:bg-slate-800 text-cyan-200 border border-cyan-400/45">
+          Поменять на косу
+        </button>
+
+        <div class="text-[11px] text-slate-300 glass px-3 py-1 rounded-full text-center">
+          В лобби: <b>F / А</b> — оружие • Андрей слева сзади (с 10 ур.)
+        </div>
+      </div>
+
+      <!-- Кнопки прокачки справа от центра экрана -->
+      <div class="pointer-events-auto fixed right-3 sm:right-8 top-1/2 -translate-y-1/2 flex flex-col gap-3 w-44 sm:w-56">
+        <button id="btnUpgradeSword" type="button" class="lobby-btn btn-game w-full p-3.5 rounded-2xl text-left bg-slate-900/90 hover:bg-slate-800/95 border border-sky-400/50 disabled:opacity-50">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-sky-300 text-sm">Прокачать меч</span>
+            <span id="lobbySwordTag" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200">АКТ</span>
+          </div>
+          <div class="text-[11px] text-slate-300 mt-1">
+            Урон: <b id="lobbySwordDmg" class="text-white">50</b>/<span id="lobbySwordMax">1000</span>
+          </div>
+          <div class="text-xs font-bold text-amber-300 mt-1">
+            Цена: <span id="lobbySwordCost">10</span> 🪙
+          </div>
+        </button>
+
+        <button id="btnUpgradeScythe" type="button" class="lobby-btn btn-game w-full p-3.5 rounded-2xl text-left bg-slate-900/90 hover:bg-slate-800/95 border border-cyan-400/50 disabled:opacity-50">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-cyan-300 text-sm">Прокачать косу</span>
+            <span id="lobbyScytheTag" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">ЗАП</span>
+          </div>
+          <div class="text-[11px] text-slate-300 mt-1">
+            Урон: <b id="lobbyScytheDmg" class="text-white">50</b>/<span id="lobbyScytheMax">1100</span>
+          </div>
+          <div class="text-xs font-bold text-amber-300 mt-1">
+            Цена: <span id="lobbyScytheCost">10</span> 🪙
+          </div>
+          <div id="lobbyScytheAwake" class="text-[10px] text-indigo-300 mt-0.5 hidden">✨ Лимит 2200 открыт</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Компактный статус-бар / подсказка управления -->
+    <div id="statusBar" class="pointer-events-none absolute bottom-3 left-3 sm:left-5 flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-300 glass px-3 py-1.5 rounded-xl z-20">
+      <span><b>W A S D / ЦФЫВ</b> — движение</span>
+      <span class="text-slate-500">•</span>
+      <span><b>ЛКМ / Пробел</b> — удар</span>
+      <span class="text-slate-500">•</span>
+      <span id="statusWeaponLabel" class="text-cyan-300 font-semibold">Оружие: Меч</span>
+    </div>
+
+    <!-- Тач-джойстик WASD для мобильных/планшетов (только в бою) -->
+    <div id="touchPad" class="touch-pad absolute bottom-14 right-4 z-30 grid-cols-3 gap-1.5 w-32 h-32 select-none">
+      <div></div>
+      <button type="button" data-pad="up" class="glass rounded-xl flex items-center justify-center font-extrabold text-cyan-200 border border-cyan-400/40 active:bg-cyan-500/30">W</button>
+      <div></div>
+      <button type="button" data-pad="left" class="glass rounded-xl flex items-center justify-center font-extrabold text-cyan-200 border border-cyan-400/40 active:bg-cyan-500/30">A</button>
+      <button type="button" data-pad="down" class="glass rounded-xl flex items-center justify-center font-extrabold text-cyan-200 border border-cyan-400/40 active:bg-cyan-500/30">S</button>
+      <button type="button" data-pad="right" class="glass rounded-xl flex items-center justify-center font-extrabold text-cyan-200 border border-cyan-400/40 active:bg-cyan-500/30">D</button>
+    </div>
+
+    <!-- Всплывающее уведомление -->
+    <div id="toastBox" class="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-40 hidden glass px-4 py-2 rounded-2xl text-sm font-semibold text-sky-200 border border-sky-400/40"></div>
+
+    <!-- Модалка диалога на 10 уровне -->
+    <div id="dialogueModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+      <div class="w-full max-w-xl glass rounded-3xl p-6 sm:p-7 border border-sky-400/40 ice-glow">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs uppercase tracking-widest text-sky-300 font-bold">Встреча на 10 уровне</span>
+          <span id="dialogueStep" class="text-xs text-slate-400 font-semibold">1 / 6</span>
+        </div>
+
+        <div class="flex items-center gap-4 mb-5 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-700/70">
+          <canvas id="dialoguePortrait" width="76" height="76" class="rounded-xl bg-slate-950 shrink-0 border border-slate-700"></canvas>
+          <div class="min-w-0">
+            <div id="dialogueSpeaker" class="text-base sm:text-lg font-extrabold text-sky-300 mb-1">друг автора</div>
+            <p id="dialogueText" class="text-lg sm:text-xl font-semibold text-white leading-snug">Хей, привіт як ти?</p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-3">
+          <button id="btnDialogueNext" type="button" class="btn-game px-6 py-2.5 rounded-2xl font-bold text-sm bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 shadow-lg shadow-sky-500/30">
+            Далее →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Экран победы на уровне -->
+    <div id="victoryScreen" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+      <div class="w-full max-w-2xl glass rounded-3xl p-5 sm:p-7 border border-cyan-400/35 ice-glow max-h-[92vh] overflow-y-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-white">Уровень <span id="upgClearedLevel">1</span> пройден!</h2>
+            <p id="upgRewardInfo" class="text-xs sm:text-sm text-amber-300 font-medium mt-0.5"></p>
+          </div>
+          <div class="px-4 py-2 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-extrabold text-sm sm:text-base">
+            Монеты: <span id="upgCoins">0</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <!-- Синий меч -->
+          <div class="p-4 rounded-2xl bg-slate-900/85 border border-sky-400/35 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-extrabold text-sky-300 text-base">⚔️ Синий меч</span>
+                <span id="swordBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 font-semibold">Активен</span>
+              </div>
+              <div class="text-xs text-slate-300 space-y-1 mb-4">
+                <div>Урон: <b id="swordDmg" class="text-white">50</b> / <span id="swordMax">1000</span></div>
+                <div>Цена улучшения: <b id="swordCost" class="text-amber-300">10</b> монет</div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button id="btnEquipSword" type="button" class="btn-game flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white">
+                Выбрать
+              </button>
+              <button id="btnUpgradeSwordModal" type="button" class="btn-game flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-500 text-slate-950 disabled:opacity-40">
+                Качать
+              </button>
+            </div>
+          </div>
+
+          <!-- Ледяная коса -->
+          <div class="p-4 rounded-2xl bg-slate-900/85 border border-cyan-400/35 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-extrabold text-cyan-300 text-base">🌙 Ледяная коса</span>
+                <span id="scytheBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">Запас</span>
+              </div>
+              <div class="text-xs text-slate-300 space-y-1 mb-4">
+                <div>Урон: <b id="scytheDmg" class="text-white">50</b> / <span id="scytheMax">1100</span></div>
+                <div>Цена улучшения: <b id="scytheCost" class="text-amber-300">10</b> монет</div>
+                <div id="scytheAwakenNote" class="text-[11px] text-indigo-300">После макса оружия коса пробуждается до 2200!</div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button id="btnEquipScythe" type="button" class="btn-game flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white">
+                Выбрать
+              </button>
+              <button id="btnUpgradeScytheModal" type="button" class="btn-game flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 disabled:opacity-40">
+                Качать
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-700/70 text-xs text-slate-300 mb-5 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-indigo-300">Андрей (не качается вручную):</span>
+            <span id="upgAndreyStats" class="text-white font-semibold">Урон: 300 • Шип: 3с сбор / 10с КД</span>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Safe: рост HP Автора ×10 (с клампом), Андрей +100/ур, монстры 100→10000. True Math: ×100 у Андрея и ×20 у монстров (кап 10000). Макс цена: 9000.
+          </p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button id="btnNextLevel" type="button" class="btn-game flex-1 py-3 rounded-2xl font-extrabold text-sm sm:text-base bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-500 text-slate-950 shadow-lg shadow-cyan-500/25">
+            Некст левел →
+          </button>
+          <button id="btnVictoryLobby" type="button" class="btn-game flex-1 py-3 rounded-2xl font-bold text-sm sm:text-base bg-slate-800/95 hover:bg-slate-700 border border-sky-400/40 text-sky-200">
+            Вернуться в лобби
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Экран поражения / победы во всей игре -->
+    <div id="gameoverScreen" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+      <div class="w-full max-w-md glass rounded-3xl p-7 text-center border border-sky-400/40 ice-glow">
+        <h2 id="endTitle" class="text-2xl sm:text-3xl font-extrabold text-white mb-2">Возрождение</h2>
+        <p id="endDesc" class="text-sm text-slate-300 mb-6">Прогресс сохранён.</p>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button id="btnRetryLevel" type="button" class="btn-game flex-1 py-3 rounded-2xl font-extrabold bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950">
+            Повторить уровень
+          </button>
+          <button id="btnPlayAgain" type="button" class="btn-game flex-1 py-3 rounded-2xl font-extrabold bg-slate-800 border border-sky-400/40 text-sky-200">
+            В лобби
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ==================== УТИЛИТЫ ====================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function formatNum(n) {
+        if (!Number.isFinite(n)) return '1e12';
+        if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+        if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+        if (Math.abs(n) >= 1e4) return Math.round(n).toLocaleString('ru-RU');
+        return String(Math.round(n));
+      }
+
+      // ==================== АУДИО (Web Audio API) ====================
+      const Sound = (() => {
+        let ctx = null;
+        let enabled = true;
+
+        function ensureCtx() {
+          if (!enabled) return null;
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) ctx = new AudioCtx();
+          }
+          if (ctx && ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return ctx;
+        }
+
+        function tone(freq, endFreq, duration, type = 'sine', gainVal = 0.08) {
+          const c = ensureCtx();
+          if (!c) return;
+          try {
+            const now = c.currentTime;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+            gain.gain.setValueAtTime(gainVal, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain);
+            gain.connect(c.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+          } catch (_) {}
+        }
+
+        return {
+          toggle() {
+            enabled = !enabled;
+            return enabled;
+          },
+          slash(isScythe) {
+            if (isScythe) {
+              tone(540, 140, 0.16, 'triangle', 0.09);
+              tone(880, 320, 0.11, 'sine', 0.05);
+            } else {
+              tone(680, 210, 0.12, 'sawtooth', 0.06);
+            }
+          },
+          spike() {
+            tone(190, 62, 0.25, 'square', 0.08);
+          },
+          upgrade() {
+            tone(440, 880, 0.18, 'triangle', 0.08);
+          },
+          victory() {
+            tone(523, 784, 0.22, 'triangle', 0.08);
+            setTimeout(() => tone(659, 1046, 0.28, 'sine', 0.08), 110);
+          }
+        };
+      })();
+
+      // ==================== КОНСТАНТЫ И СОСТОЯНИЕ ====================
+      const MAX_LEVEL = 40;
+      const SAVE_KEY = 'author_andrey_ice_arena_save_v1';
+      const BASE_AUTHOR_HP = 900;
+      const MAX_UPGRADE_COST = 9000;
+
+      const DIALOGUE_LINES = [
+        { speaker: 'друг автора', text: 'Хей, привіт як ти?', who: 'andrey' },
+        { speaker: 'автор', text: 'привіт? ми..', who: 'author' },
+        { speaker: 'друг автора', text: 'Це я! Андрей.', who: 'andrey' },
+        { speaker: 'автор', text: 'ОЙ, так незручно тепер..', who: 'author' },
+        { speaker: 'Андрей', text: 'Треба помошь?', who: 'andrey' },
+        { speaker: 'автор', text: 'Так, звісно потрібно!', who: 'author' }
+      ];
+
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const el = {
+        hudLevel: document.getElementById('hudLevel'),
+        hudHpFill: document.getElementById('hudHpFill'),
+        hudHpText: document.getElementById('hudHpText'),
+        hudEnemies: document.getElementById('hudEnemies'),
+        hudAndreyBox: document.getElementById('hudAndreyBox'),
+        hudAndreyStatus: document.getElementById('hudAndreyStatus'),
+        hudCoins: document.getElementById('hudCoins'),
+        statusWeaponLabel: document.getElementById('statusWeaponLabel'),
+        btnScaleMode: document.getElementById('btnScaleMode'),
+        btnSound: document.getElementById('btnSound'),
+        btnRestart: document.getElementById('btnRestart'),
+        toastBox: document.getElementById('toastBox'),
+        dialogueModal: document.getElementById('dialogueModal'),
+        dialoguePortrait: document.getElementById('dialoguePortrait'),
+        dialogueStep: document.getElementById('dialogueStep'),
+        dialogueSpeaker: document.getElementById('dialogueSpeaker'),
+        dialogueText: document.getElementById('dialogueText'),
+        btnDialogueNext: document.getElementById('btnDialogueNext'),
+        victoryScreen: document.getElementById('victoryScreen'),
+        upgClearedLevel: document.getElementById('upgClearedLevel'),
+        upgRewardInfo: document.getElementById('upgRewardInfo'),
+        upgCoins: document.getElementById('upgCoins'),
+        swordDmg: document.getElementById('swordDmg'),
+        swordMax: document.getElementById('swordMax'),
+        swordCost: document.getElementById('swordCost'),
+        swordBadge: document.getElementById('swordBadge'),
+        btnEquipSword: document.getElementById('btnEquipSword'),
+        btnUpgradeSwordModal: document.getElementById('btnUpgradeSwordModal'),
+        scytheDmg: document.getElementById('scytheDmg'),
+        scytheMax: document.getElementById('scytheMax'),
+        scytheCost: document.getElementById('scytheCost'),
+        scytheBadge: document.getElementById('scytheBadge'),
+        scytheAwakenNote: document.getElementById('scytheAwakenNote'),
+        btnEquipScythe: document.getElementById('btnEquipScythe'),
+        btnUpgradeScytheModal: document.getElementById('btnUpgradeScytheModal'),
+        upgAndreyStats: document.getElementById('upgAndreyStats'),
+        btnNextLevel: document.getElementById('btnNextLevel'),
+        btnVictoryLobby: document.getElementById('btnVictoryLobby'),
+        gameoverScreen: document.getElementById('gameoverScreen'),
+        endTitle: document.getElementById('endTitle'),
+        endDesc: document.getElementById('endDesc'),
+        btnRetryLevel: document.getElementById('btnRetryLevel'),
+        btnPlayAgain: document.getElementById('btnPlayAgain'),
+        lobbyScreen: document.getElementById('lobbyScreen'),
+        btnPlay: document.getElementById('btnPlay'),
+        lobbyLevelNum: document.getElementById('lobbyLevelNum'),
+        btnToggleWeapon: document.getElementById('btnToggleWeapon'),
+        btnUpgradeSword: document.getElementById('btnUpgradeSword'),
+        btnUpgradeScythe: document.getElementById('btnUpgradeScythe'),
+        lobbySwordTag: document.getElementById('lobbySwordTag'),
+        lobbySwordDmg: document.getElementById('lobbySwordDmg'),
+        lobbySwordMax: document.getElementById('lobbySwordMax'),
+        lobbySwordCost: document.getElementById('lobbySwordCost'),
+        lobbyScytheTag: document.getElementById('lobbyScytheTag'),
+        lobbyScytheDmg: document.getElementById('lobbyScytheDmg'),
+        lobbyScytheMax: document.getElementById('lobbyScytheMax'),
+        lobbyScytheCost: document.getElementById('lobbyScytheCost'),
+        lobbyScytheAwake: document.getElementById('lobbyScytheAwake')
+      };
+
+      const state = {
+        level: 1,
+        coins: 0,
+        coinRewardStep: 20,
+        lastLevelReward: 20,
+        safeScaling: true,
+        phase: 'lobby', // 'lobby' | 'playing' | 'dialogue' | 'upgrade' | 'ended'
+        dialogueIdx: 0,
+        dialogueShown: false,
+
+        activeWeapon: 'sword', // 'sword' | 'scythe'
+        swordDmg: 50,
+        swordMax: 1000,
+        swordCost: 10,
+        swordUpgrades: 0,
+
+        scytheDmg: 50,
+        scytheMax: 1100,
+        scytheAwakened: false,
+        scytheCost: 10,
+        scytheUpgrades: 0,
+
+        andreyJoined: false,
+        andreyBaseDmg: 300,
+        andreySpikeState: 'idle', // 'idle' | 'forming' | 'cooldown'
+        andreyTimer: 0,
+        spikes: [],
+
+        arena: { x: 24, y: 24, w: 800, h: 500 },
+        author: {
+          x: 400,
+          y: 300,
+          vx: 0,
+          vy: 0,
+          speed: 260,
+          radius: 22,
+          hp: BASE_AUTHOR_HP,
+          maxHp: BASE_AUTHOR_HP,
+          facing: 1,
+          attackTimer: 0,
+          attackAnim: 0,
+          walkPhase: 0,
+          invuln: 0
+        },
+        enemies: [],
+        particles: [],
+        floatingTexts: [],
+        slashes: [],
+        keys: {},
+        pad: { up: false, down: false, left: false, right: false },
+        pointerDown: false,
+        pointerWorld: { x: 500, y: 300 },
+        shake: 0,
+        lastTime: 0
+      };
+
+      const touchPadEl = document.getElementById('touchPad');
+
+      function clearMovementInputs() {
+        state.keys = {};
+        state.pad.up = false;
+        state.pad.down = false;
+        state.pad.left = false;
+        state.pad.right = false;
+        state.author.vx = 0;
+        state.author.vy = 0;
+      }
+
+      function syncTouchPadVisibility() {
+        if (!touchPadEl) return;
+        touchPadEl.classList.toggle('active-pad', state.phase === 'playing');
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!el.toastBox) return;
+        el.toastBox.textContent = msg;
+        el.toastBox.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toastBox.classList.add('hidden'), 2200);
+      }
+
+      function nextUpgradeCost(currentCost) {
+        return clamp(currentCost + 10, 10, MAX_UPGRADE_COST);
+      }
+
+      function getAuthorMaxHpForLevel(lvl) {
+        if (state.safeScaling) {
+          return clamp(Math.round(BASE_AUTHOR_HP * Math.pow(1.45, lvl - 1)), BASE_AUTHOR_HP, 1e9);
+        }
+        const raw = BASE_AUTHOR_HP * Math.pow(10, lvl - 1);
+        return Number.isFinite(raw) ? clamp(raw, BASE_AUTHOR_HP, 1e12) : 1e12;
+      }
+
+      function getAndreyDamageForLevel(lvl) {
+        const extraLevels = Math.max(0, lvl - 10);
+        if (state.safeScaling) {
+          return state.andreyBaseDmg + extraLevels * 100;
+        }
+        const raw = state.andreyBaseDmg * Math.pow(100, extraLevels);
+        return Number.isFinite(raw) ? clamp(raw, state.andreyBaseDmg, 1e12) : 1e12;
+      }
+
+      function getMonsterHpForIndex(lvl, idx) {
+        if (state.safeScaling) {
+          const base = 360 + (lvl - 1) * 520 + idx * 240;
+          return clamp(base, 100, 10000);
+        }
+        const raw = 100 * Math.pow(20, idx) * Math.pow(1.28, lvl - 1);
+        return clamp(Number.isFinite(raw) ? raw : 10000, 100, 10000);
+      }
+
+      function checkScytheAwakening() {
+        const swordMaxed = state.swordDmg >= state.swordMax;
+        const scytheMaxed = state.scytheDmg >= 1100;
+        if (!state.scytheAwakened && (swordMaxed || scytheMaxed)) {
+          state.scytheAwakened = true;
+          state.scytheMax = 2200;
+          showToast('✨ Оружие прокачано на максимум! Лимит косы: 2200');
+        }
+      }
+
+      // ==================== СОХРАНЕНИЕ ====================
+      function saveProgress() {
+        try {
+          const payload = {
+            level: state.level,
+            coins: state.coins,
+            coinRewardStep: state.coinRewardStep,
+            lastLevelReward: state.lastLevelReward,
+            safeScaling: state.safeScaling,
+            dialogueShown: state.dialogueShown,
+            andreyJoined: state.andreyJoined,
+            activeWeapon: state.activeWeapon,
+            swordDmg: state.swordDmg,
+            swordMax: state.swordMax,
+            swordCost: state.swordCost,
+            swordUpgrades: state.swordUpgrades,
+            scytheDmg: state.scytheDmg,
+            scytheMax: state.scytheMax,
+            scytheAwakened: state.scytheAwakened,
+            scytheCost: state.scytheCost,
+            scytheUpgrades: state.scytheUpgrades
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        } catch (_) {}
+      }
+
+      function loadProgress() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          const d = JSON.parse(raw);
+          if (!d || typeof d !== 'object') return;
+          state.level = clamp(Number(d.level) || 1, 1, MAX_LEVEL);
+          state.coins = Math.max(0, Number(d.coins) || 0);
+          state.coinRewardStep = Math.max(20, Number(d.coinRewardStep) || 20);
+          state.lastLevelReward = Math.max(20, Number(d.lastLevelReward) || 20);
+          state.safeScaling = d.safeScaling !== false;
+          state.dialogueShown = Boolean(d.dialogueShown);
+          state.andreyJoined = Boolean(d.andreyJoined) || state.level >= 10;
+          state.activeWeapon = d.activeWeapon === 'scythe' ? 'scythe' : 'sword';
+          state.swordDmg = clamp(Number(d.swordDmg) || 50, 50, 1000);
+          state.swordMax = 1000;
+          state.swordCost = clamp(Number(d.swordCost) || 10, 10, MAX_UPGRADE_COST);
+          state.swordUpgrades = Math.max(0, Number(d.swordUpgrades) || 0);
+          state.scytheAwakened = Boolean(d.scytheAwakened);
+          state.scytheMax = state.scytheAwakened ? 2200 : 1100;
+          state.scytheDmg = clamp(Number(d.scytheDmg) || 50, 50, state.scytheMax);
+          state.scytheCost = clamp(Number(d.scytheCost) || 10, 10, MAX_UPGRADE_COST);
+          state.scytheUpgrades = Math.max(0, Number(d.scytheUpgrades) || 0);
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+        } catch (_) {}
+      }
+
+      // ==================== СИНХРОНИЗАЦИЯ UI ====================
+      function hideOverlayModal(node) {
+        if (!node) return;
+        node.classList.add('hidden');
+        node.classList.remove('flex', 'active', 'open');
+        node.style.display = 'none';
+      }
+
+      function showOverlayModal(node) {
+        if (!node) return;
+        node.classList.remove('hidden');
+        node.classList.add('flex');
+        node.style.display = 'flex';
+      }
+
+      function syncLobbyUI() {
+        const isLobby = state.phase === 'lobby';
+        document.body.classList.toggle('in-battle', !isLobby);
+        el.lobbyScreen.classList.toggle('hidden', !isLobby);
+        el.lobbyScreen.classList.toggle('lobby-closed', !isLobby);
+        el.lobbyScreen.style.setProperty('display', isLobby ? 'block' : 'none', 'important');
+        el.lobbyScreen.style.pointerEvents = isLobby ? 'none' : 'none';
+        el.lobbyLevelNum.textContent = state.level;
+        syncTouchPadVisibility();
+
+        el.btnToggleWeapon.textContent =
+          state.activeWeapon === 'sword' ? 'Поменять на косу' : 'Поменять на меч';
+
+        el.lobbySwordTag.textContent = state.activeWeapon === 'sword' ? 'АКТ' : 'ЗАП';
+        el.lobbySwordDmg.textContent = state.swordDmg;
+        el.lobbySwordMax.textContent = state.swordMax;
+        el.lobbySwordCost.textContent = state.swordDmg >= state.swordMax ? 'МАКС' : state.swordCost;
+        el.btnUpgradeSword.disabled = state.coins < state.swordCost || state.swordDmg >= state.swordMax;
+
+        el.lobbyScytheTag.textContent = state.activeWeapon === 'scythe' ? 'АКТ' : 'ЗАП';
+        el.lobbyScytheDmg.textContent = state.scytheDmg;
+        el.lobbyScytheMax.textContent = state.scytheMax;
+        el.lobbyScytheCost.textContent = state.scytheDmg >= state.scytheMax ? 'МАКС' : state.scytheCost;
+        el.btnUpgradeScythe.disabled = state.coins < state.scytheCost || state.scytheDmg >= state.scytheMax;
+        el.lobbyScytheAwake.classList.toggle('hidden', !state.scytheAwakened);
+
+        el.btnScaleMode.textContent = state.safeScaling ? 'Баланс: Safe' : 'Баланс: True Math';
+        el.statusWeaponLabel.textContent = state.activeWeapon === 'scythe' ? 'Оружие: Коса' : 'Оружие: Меч';
+      }
+
+      function syncHUD() {
+        el.hudLevel.textContent = state.level;
+        const ratio = clamp(state.author.hp / Math.max(1, state.author.maxHp), 0, 1);
+        el.hudHpFill.style.width = (ratio * 100).toFixed(1) + '%';
+        el.hudHpText.textContent = `${formatNum(state.author.hp)}/${formatNum(state.author.maxHp)}`;
+        el.hudEnemies.textContent = state.enemies.length;
+        el.hudCoins.textContent = formatNum(state.coins);
+
+        if (state.andreyJoined) {
+          el.hudAndreyBox.classList.remove('text-slate-400', 'border-slate-600/40');
+          el.hudAndreyBox.classList.add('text-indigo-200', 'border-indigo-400/50', 'bg-indigo-950/70');
+          if (state.andreySpikeState === 'forming') {
+            el.hudAndreyStatus.textContent = `шип ${Math.max(0, 3 - state.andreyTimer).toFixed(1)}с`;
+          } else if (state.andreySpikeState === 'cooldown') {
+            el.hudAndreyStatus.textContent = `КД ${Math.max(0, 10 - state.andreyTimer).toFixed(1)}с`;
+          } else {
+            el.hudAndreyStatus.textContent = 'в строю';
+          }
+        } else {
+          el.hudAndreyStatus.textContent = 'ждёт (10 ур.)';
+        }
+      }
+
+      // ==================== РЕСАЙЗ АРЕНЫ ====================
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const pad = rect.width < 640 ? 14 : 28;
+        state.arena = {
+          x: pad,
+          y: pad,
+          w: Math.max(260, rect.width - pad * 2),
+          h: Math.max(220, rect.height - pad * 2)
+        };
+
+        if (state.phase === 'lobby') {
+          state.author.x = rect.width * 0.5;
+          state.author.y = rect.height * 0.44;
+        } else {
+          state.author.x = clamp(state.author.x, state.arena.x + 30, state.arena.x + state.arena.w - 30);
+          state.author.y = clamp(state.author.y, state.arena.y + 30, state.arena.y + state.arena.h - 30);
+        }
+      }
+
+      // ==================== МОНСТРЫ (5 АРХЕТИПОВ) ====================
+      const ARCHETYPES = [
+        { type: 'runner', label: 'Бегун', speed: 162, radius: 22, height: 64, color: '#090b12', accent: '#38bdf8', hpMult: 1.05, armor: 0.08, dashCd: 2.2 },
+        { type: 'tank', label: 'Танк', speed: 84, radius: 32, height: 80, color: '#06070c', accent: '#818cf8', hpMult: 1.95, armor: 0.34, dashCd: 4.5 },
+        { type: 'phantom', label: 'Тень', speed: 142, radius: 23, height: 70, color: '#0b0916', accent: '#c084fc', hpMult: 1.25, armor: 0.16, dashCd: 2.6 },
+        { type: 'claw', label: 'Рывок', speed: 176, radius: 24, height: 68, color: '#08090e', accent: '#fb7185', hpMult: 1.35, armor: 0.12, dashCd: 1.9 },
+        { type: 'boss', label: 'Босс-элита', speed: 102, radius: 38, height: 92, color: '#05050a', accent: '#22d3ee', hpMult: 2.4, armor: 0.28, dashCd: 3.1 }
+      ];
+
+      function spawnLevel(lvl) {
+        state.enemies = [];
+        state.spikes = [];
+        state.slashes = [];
+        const count = Math.min(28, 3 + (lvl - 1) * 2);
+
+        for (let i = 0; i < count; i++) {
+          const isBossSlot = (lvl % 5 === 0 || lvl >= 10) && i === count - 1;
+          const arch = isBossSlot
+            ? ARCHETYPES[4]
+            : ARCHETYPES[(i * 2 + lvl) % (ARCHETYPES.length - 1)];
+
+          const angle = (Math.PI * 2 * i) / count + Math.random() * 0.45;
+          const dist = Math.min(state.arena.w, state.arena.h) * 0.38;
+          const cx = state.arena.x + state.arena.w * 0.5;
+          const cy = state.arena.y + state.arena.h * 0.5;
+          const x = clamp(cx + Math.cos(angle) * dist, state.arena.x + 40, state.arena.x + state.arena.w - 40);
+          const y = clamp(cy + Math.sin(angle) * dist, state.arena.y + 40, state.arena.y + state.arena.h - 40);
+
+          const maxHp = clamp(Math.round(getMonsterHpForIndex(lvl, i) * arch.hpMult), 100, 10000);
+
+          state.enemies.push({
+            id: i + 1,
+            type: arch.type,
+            label: arch.label,
+            x,
+            y,
+            speed: arch.speed + Math.min(75, lvl * 2.2),
+            radius: arch.radius,
+            height: arch.height,
+            color: arch.color,
+            accent: arch.accent,
+            armor: arch.armor,
+            dashCd: arch.dashCd,
+            dashTimer: 1.2 + (i % 3) * 0.7,
+            dashVx: 0,
+            dashVy: 0,
+            dashActive: 0,
+            hp: maxHp,
+            maxHp,
+            dmg: 48 + lvl * 18 + (isBossSlot ? 65 : 0),
+            hitFlash: 0,
+            phaseOffset: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function addFloatingText(x, y, text, color = '#7dd3fc') {
+        state.floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+      }
+
+      function spawnParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 50 + Math.random() * 170;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            size: 2.5 + Math.random() * 3.5,
+            color
+          });
+        }
+      }
+
+      // ==================== АТАКИ ====================
+      function performAuthorAttack() {
+        if (state.phase !== 'playing') return;
+        if (state.author.attackTimer > 0) return;
+
+        const isScythe = state.activeWeapon === 'scythe';
+        const dmg = isScythe ? state.scytheDmg : state.swordDmg;
+        const range = isScythe ? 148 : 112;
+        const arc = isScythe ? Math.PI * 1.15 : Math.PI * 0.72;
+
+        state.author.attackTimer = isScythe ? 0.42 : 0.3;
+        state.author.attackAnim = 1;
+        Sound.slash(isScythe);
+
+        const aimAngle = Math.atan2(
+          state.pointerWorld.y - state.author.y,
+          state.pointerWorld.x - state.author.x
+        );
+        state.author.facing = Math.cos(aimAngle) >= 0 ? 1 : -1;
+
+        state.slashes.push({
+          x: state.author.x,
+          y: state.author.y,
+          angle: aimAngle,
+          radius: range,
+          arc,
+          isScythe,
+          life: 0.22,
+          maxLife: 0.22
+        });
+
+        let hitAny = false;
+        for (let i = state.enemies.length - 1; i >= 0; i--) {
+          const m = state.enemies[i];
+          const dx = m.x - state.author.x;
+          const dy = m.y - state.author.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= range + m.radius) {
+            const angToEnemy = Math.atan2(dy, dx);
+            let diff = angToEnemy - aimAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+
+            if (Math.abs(diff) <= arc * 0.62 || dist < 44) {
+              const effectiveDmg = Math.max(1, Math.round(dmg * (1 - (m.armor || 0))));
+              m.hp -= effectiveDmg;
+              m.hitFlash = 0.14;
+              hitAny = true;
+              const knock = isScythe ? 18 : 11;
+              m.x = clamp(m.x + Math.cos(angToEnemy) * knock, state.arena.x + 20, state.arena.x + state.arena.w - 20);
+              m.y = clamp(m.y + Math.sin(angToEnemy) * knock, state.arena.y + 20, state.arena.y + state.arena.h - 20);
+              spawnParticles(m.x, m.y - 18, isScythe ? '#22d3ee' : '#60a5fa', 7);
+              addFloatingText(m.x, m.y - m.height - 8, `-${formatNum(effectiveDmg)}`, isScythe ? '#67e8f9' : '#93c5fd');
+
+              if (m.hp <= 0) {
+                spawnParticles(m.x, m.y - 24, '#0f172a', 16);
+                state.enemies.splice(i, 1);
+              }
+            }
+          }
+        }
+        if (hitAny) state.shake = Math.max(state.shake, isScythe ? 7 : 4);
+      }
+
+      function updateAndrey(dt) {
+        if (!state.andreyJoined || state.phase !== 'playing') return;
+
+        state.andreyTimer += dt;
+        const andreyX = state.author.x - 58;
+        const andreyY = state.author.y - 18;
+
+        if (state.andreySpikeState === 'idle') {
+          state.andreySpikeState = 'forming';
+          state.andreyTimer = 0;
+        } else if (state.andreySpikeState === 'forming' && state.andreyTimer >= 3) {
+          const target = state.enemies[0];
+          const tx = target ? target.x : clamp(andreyX + 180, state.arena.x + 40, state.arena.x + state.arena.w - 40);
+          const ty = target ? target.y : clamp(andreyY + 40, state.arena.y + 40, state.arena.y + state.arena.h - 40);
+          const ang = Math.atan2(ty - andreyY, tx - andreyX);
+
+          state.spikes.push({
+            x: andreyX,
+            y: andreyY - 12,
+            vx: Math.cos(ang) * 430,
+            vy: Math.sin(ang) * 430,
+            angle: ang,
+            dmg: getAndreyDamageForLevel(state.level),
+            life: 2.0,
+            hitIds: new Set()
+          });
+
+          Sound.spike();
+          state.shake = Math.max(state.shake, 6);
+          state.andreySpikeState = 'cooldown';
+          state.andreyTimer = 0;
+        } else if (state.andreySpikeState === 'cooldown' && state.andreyTimer >= 10) {
+          state.andreySpikeState = 'forming';
+          state.andreyTimer = 0;
+        }
+
+        for (let i = state.spikes.length - 1; i >= 0; i--) {
+          const s = state.spikes[i];
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.life -= dt;
+
+          for (let j = state.enemies.length - 1; j >= 0; j--) {
+            const m = state.enemies[j];
+            if (s.hitIds.has(m.id)) continue;
+            if (Math.hypot(m.x - s.x, m.y - 16 - s.y) <= m.radius + 26) {
+              s.hitIds.add(m.id);
+              m.hp -= s.dmg;
+              m.hitFlash = 0.18;
+              spawnParticles(m.x, m.y - 20, '#a855f7', 10);
+              addFloatingText(m.x, m.y - m.height - 12, `-${formatNum(s.dmg)}`, '#c084fc');
+              if (m.hp <= 0) {
+                spawnParticles(m.x, m.y - 24, '#0f172a', 18);
+                state.enemies.splice(j, 1);
+              }
+            }
+          }
+
+          if (s.life <= 0) state.spikes.splice(i, 1);
+        }
+      }
+
+      // ==================== ДИАЛОГ НА 10 УРОВНЕ ====================
+      function renderDialoguePortrait(who) {
+        const pctx = el.dialoguePortrait.getContext('2d');
+        pctx.clearRect(0, 0, 76, 76);
+        pctx.fillStyle = '#061124';
+        pctx.fillRect(0, 0, 76, 76);
+        if (who === 'author') {
+          drawAuthorCharacter(pctx, 38, 66, 1.15, 0, 0, false);
+        } else {
+          drawAndreyCharacter(pctx, 38, 68, 1.15, 0, 0);
+        }
+      }
+
+      function openDialogue() {
+        state.phase = 'dialogue';
+        syncLobbyUI();
+        state.dialogueIdx = 0;
+        renderDialogueStep();
+        showOverlayModal(el.dialogueModal);
+      }
+
+      function renderDialogueStep() {
+        const line = DIALOGUE_LINES[state.dialogueIdx];
+        el.dialogueStep.textContent = `${state.dialogueIdx + 1} / ${DIALOGUE_LINES.length}`;
+        el.dialogueSpeaker.textContent = line.speaker;
+        el.dialogueText.textContent = line.text;
+        renderDialoguePortrait(line.who);
+      }
+
+      // ==================== ПОБЕДА НА УРОВНЕ ====================
+      function onLevelCleared() {
+        const reward = state.coinRewardStep;
+        state.coins += reward;
+        state.lastLevelReward = reward;
+        state.coinRewardStep += 20;
+        Sound.victory();
+        saveProgress();
+
+        if (state.level >= MAX_LEVEL) {
+          state.phase = 'ended';
+          syncLobbyUI();
+          el.endTitle.textContent = '🏆 Победа!';
+          el.endDesc.textContent = `Вы прошли все ${MAX_LEVEL} уровней! Монет: ${formatNum(state.coins)}.`;
+          el.btnRetryLevel.classList.add('hidden');
+          showOverlayModal(el.gameoverScreen);
+          return;
+        }
+
+        state.phase = 'upgrade';
+        syncLobbyUI();
+        renderUpgradeModal();
+        showOverlayModal(el.victoryScreen);
+      }
+
+      function renderUpgradeModal() {
+        el.upgClearedLevel.textContent = state.level;
+        el.upgRewardInfo.textContent = `Награда: +${state.lastLevelReward} монет (следующий уровень даст ${state.coinRewardStep})`;
+        el.upgCoins.textContent = formatNum(state.coins);
+
+        el.swordDmg.textContent = state.swordDmg;
+        el.swordMax.textContent = state.swordMax;
+        el.swordCost.textContent = state.swordDmg >= state.swordMax ? 'МАКС' : state.swordCost;
+        el.swordBadge.textContent = state.activeWeapon === 'sword' ? 'Активен' : 'Запас';
+        el.btnUpgradeSwordModal.disabled = state.coins < state.swordCost || state.swordDmg >= state.swordMax;
+
+        el.scytheDmg.textContent = state.scytheDmg;
+        el.scytheMax.textContent = state.scytheMax;
+        el.scytheCost.textContent = state.scytheDmg >= state.scytheMax ? 'МАКС' : state.scytheCost;
+        el.scytheBadge.textContent = state.activeWeapon === 'scythe' ? 'Активен' : 'Запас';
+        el.btnUpgradeScytheModal.disabled = state.coins < state.scytheCost || state.scytheDmg >= state.scytheMax;
+        el.scytheAwakenNote.textContent = state.scytheAwakened
+          ? '✨ Пробуждённая коса активна (макс. 2200)!'
+          : 'После макса оружия коса пробуждается до 2200!';
+
+        const nextLvl = Math.min(MAX_LEVEL, state.level + 1);
+        const andreyPreview = state.andreyJoined || nextLvl >= 10
+          ? formatNum(getAndreyDamageForLevel(nextLvl))
+          : 'появится на 10 ур.';
+        el.upgAndreyStats.textContent = `Урон Андрея (к ур. ${nextLvl}): ${andreyPreview} • Шип: 3с / 10с КД`;
+      }
+
+      // ==================== ОТРИСОВКА ПЕРСОНАЖЕЙ ====================
+      function drawAuthorCharacter(c, x, y, scale, walkPhase, attackAnim, isScythe) {
+        c.save();
+        c.translate(x, y);
+        c.scale(scale, scale);
+
+        const bob = Math.sin(walkPhase * 2) * 2.5;
+        const legSwing = Math.sin(walkPhase) * 7;
+
+        c.fillStyle = 'rgba(2, 6, 23, 0.55)';
+        c.beginPath();
+        c.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = '#090d16';
+        c.lineWidth = 7;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-6, -24);
+        c.lineTo(-6 - legSwing * 0.4, -2);
+        c.moveTo(6, -24);
+        c.lineTo(6 + legSwing * 0.4, -2);
+        c.stroke();
+
+        c.fillStyle = '#111827';
+        c.fillRect(-15, -44 + bob, 30, 22);
+
+        c.fillStyle = '#e2e8f0';
+        c.beginPath();
+        c.roundRect(-13, -46 + bob, 26, 23, 5);
+        c.fill();
+
+        c.fillStyle = '#f8fafc';
+        c.fillRect(-19, -45 + bob, 7, 10);
+        c.fillRect(12, -45 + bob, 7, 10);
+
+        c.fillStyle = '#8b5cf6';
+        c.beginPath();
+        c.moveTo(0, -43 + bob);
+        c.lineTo(4, -36 + bob);
+        c.lineTo(0, -25 + bob);
+        c.lineTo(-4, -36 + bob);
+        c.closePath();
+        c.fill();
+
+        const hy = -58 + bob;
+        c.fillStyle = '#fde6d8';
+        c.beginPath();
+        c.arc(0, hy, 13, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#7dd3fc';
+        c.beginPath();
+        c.arc(-4.5, hy + 1, 2.3, 0, Math.PI * 2);
+        c.arc(4.5, hy + 1, 2.3, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#0f172a';
+        c.beginPath();
+        c.arc(-4.5, hy + 1, 1.1, 0, Math.PI * 2);
+        c.arc(4.5, hy + 1, 1.1, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#9a7b5c';
+        c.beginPath();
+        c.arc(0, hy - 2, 14.5, Math.PI * 0.92, Math.PI * 2.08);
+        c.lineTo(15, hy + 9);
+        c.quadraticCurveTo(8, hy + 12, 6, hy + 3);
+        c.lineTo(-6, hy + 3);
+        c.quadraticCurveTo(-8, hy + 12, -15, hy + 9);
+        c.closePath();
+        c.fill();
+
+        c.save();
+        c.translate(16, -34 + bob);
+        c.rotate(-0.65 + attackAnim * 2.1);
+        c.shadowColor = '#38bdf8';
+        c.shadowBlur = 14;
+
+        if (!isScythe) {
+          c.fillStyle = '#38bdf8';
+          c.beginPath();
+          c.moveTo(0, -44);
+          c.lineTo(6, -32);
+          c.lineTo(4, 2);
+          c.lineTo(-4, 2);
+          c.lineTo(-6, -32);
+          c.closePath();
+          c.fill();
+          c.fillStyle = '#bae6fd';
+          c.fillRect(-1.5, -36, 3, 32);
+          c.fillStyle = '#0284c7';
+          c.fillRect(-10, 0, 20, 4);
+        } else {
+          c.strokeStyle = '#7dd3fc';
+          c.lineWidth = 4;
+          c.beginPath();
+          c.moveTo(0, 12);
+          c.lineTo(0, -42);
+          c.stroke();
+
+          c.fillStyle = '#22d3ee';
+          c.beginPath();
+          c.moveTo(0, -42);
+          c.quadraticCurveTo(38, -48, 44, -14);
+          c.quadraticCurveTo(24, -30, 0, -32);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+
+        c.restore();
+      }
+
+      function drawAndreyCharacter(c, x, y, scale, walkPhase, formingProgress) {
+        c.save();
+        c.translate(x, y);
+        c.scale(scale * 1.09, scale * 1.09);
+
+        const bob = Math.sin(walkPhase * 1.8) * 2.2;
+        const legSwing = Math.sin(walkPhase) * 6;
+
+        c.fillStyle = 'rgba(2, 6, 23, 0.5)';
+        c.beginPath();
+        c.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = '#0f172a';
+        c.lineWidth = 7;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-6, -24);
+        c.lineTo(-6 - legSwing * 0.35, -2);
+        c.moveTo(6, -24);
+        c.lineTo(6 + legSwing * 0.35, -2);
+        c.stroke();
+
+        c.fillStyle = '#111827';
+        c.fillRect(-16, -45 + bob, 32, 22);
+
+        c.fillStyle = '#94a3b8';
+        c.beginPath();
+        c.roundRect(-14, -46 + bob, 28, 22, 5);
+        c.fill();
+
+        const hy = -60 + bob;
+        c.fillStyle = '#f5d0b5';
+        c.beginPath();
+        c.arc(0, hy, 13.5, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#5c3a21';
+        c.beginPath();
+        c.arc(-4.5, hy + 1, 2.3, 0, Math.PI * 2);
+        c.arc(4.5, hy + 1, 2.3, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = '#8b6b4a';
+        const curls = [
+          [-11, -7], [-5, -13], [2, -14], [9, -12], [13, -6], [-13, 0], [13, 0]
+        ];
+        for (const [cx, cy] of curls) {
+          c.beginPath();
+          c.arc(cx, hy + cy, 6.2, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        if (formingProgress > 0) {
+          c.save();
+          c.translate(22, -32 + bob);
+          c.scale(formingProgress, formingProgress);
+          c.fillStyle = '#09090b';
+          c.strokeStyle = '#a855f7';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(0, -18);
+          c.lineTo(8, 10);
+          c.lineTo(-8, 10);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.restore();
+        }
+
+        c.restore();
+      }
+
+      function drawMonster(c, m, time) {
+        c.save();
+        c.translate(m.x, m.y);
+
+        const sway = Math.sin(time * 4 + m.phaseOffset) * 3;
+        c.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        c.beginPath();
+        c.ellipse(0, 3, m.radius * 0.9, 8, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = m.hitFlash > 0 ? '#38bdf8' : m.color;
+        c.strokeStyle = m.accent;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-m.radius * 0.75, 0);
+        c.lineTo(-m.radius * 0.55, -m.height * 0.72 + sway);
+        c.lineTo(0, -m.height + sway);
+        c.lineTo(m.radius * 0.55, -m.height * 0.72 + sway);
+        c.lineTo(m.radius * 0.75, 0);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = m.accent;
+        c.beginPath();
+        c.arc(-7, -m.height * 0.72 + sway, 3.2, 0, Math.PI * 2);
+        c.arc(7, -m.height * 0.72 + sway, 3.2, 0, Math.PI * 2);
+        c.fill();
+
+        const bw = Math.max(44, m.radius * 1.8);
+        const ratio = clamp(m.hp / Math.max(1, m.maxHp), 0, 1);
+        c.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        c.fillRect(-bw / 2, -m.height - 16, bw, 6);
+        c.fillStyle = m.accent;
+        c.fillRect(-bw / 2, -m.height - 16, bw * ratio, 6);
+
+        c.restore();
+      }
+
+      // ==================== ИГРОВОЙ ЦИКЛ ====================
+      function update(dt, nowSec) {
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = state.floatingTexts[i];
+          ft.y -= 36 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+        }
+
+        for (let i = state.slashes.length - 1; i >= 0; i--) {
+          state.slashes[i].life -= dt;
+          if (state.slashes[i].life <= 0) state.slashes.splice(i, 1);
+        }
+
+        if (state.phase === 'lobby') {
+          state.author.walkPhase = nowSec * 1.4;
+          return;
+        }
+
+        if (state.phase !== 'playing') return;
+
+        let mx = 0;
+        let my = 0;
+        if (state.keys['KeyW'] || state.keys['ArrowUp'] || state.pad.up) my -= 1;
+        if (state.keys['KeyS'] || state.keys['ArrowDown'] || state.pad.down) my += 1;
+        if (state.keys['KeyA'] || state.keys['ArrowLeft'] || state.pad.left) mx -= 1;
+        if (state.keys['KeyD'] || state.keys['ArrowRight'] || state.pad.right) mx += 1;
+
+        if (mx !== 0 || my !== 0) {
+          const len = Math.hypot(mx, my) || 1;
+          mx /= len;
+          my /= len;
+          state.author.vx = mx * state.author.speed;
+          state.author.vy = my * state.author.speed;
+
+          state.author.x = clamp(
+            state.author.x + state.author.vx * dt,
+            state.arena.x + state.author.radius + 6,
+            state.arena.x + state.arena.w - state.author.radius - 6
+          );
+          state.author.y = clamp(
+            state.author.y + state.author.vy * dt,
+            state.arena.y + state.author.radius + 6,
+            state.arena.y + state.arena.h - state.author.radius - 6
+          );
+
+          if (Math.abs(mx) > 0.05) state.author.facing = mx > 0 ? 1 : -1;
+          state.author.walkPhase += dt * 11;
+        } else {
+          state.author.vx = 0;
+          state.author.vy = 0;
+          state.author.walkPhase += dt * 2.2;
+        }
+
+        if (state.author.attackTimer > 0) state.author.attackTimer = Math.max(0, state.author.attackTimer - dt);
+        if (state.author.attackAnim > 0) state.author.attackAnim = Math.max(0, state.author.attackAnim - dt * 5.5);
+        if (state.author.invuln > 0) state.author.invuln = Math.max(0, state.author.invuln - dt);
+
+        if (state.pointerDown && state.author.attackTimer <= 0) {
+          performAuthorAttack();
+        }
+
+        for (const m of state.enemies) {
+          if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt);
+          const dx = state.author.x - m.x;
+          const dy = state.author.y - m.y;
+          const dist = Math.hypot(dx, dy) || 1;
+
+          m.dashTimer -= dt;
+          if (m.dashActive > 0) {
+            m.dashActive = Math.max(0, m.dashActive - dt);
+            m.x = clamp(m.x + m.dashVx * dt, state.arena.x + 26, state.arena.x + state.arena.w - 26);
+            m.y = clamp(m.y + m.dashVy * dt, state.arena.y + 26, state.arena.y + state.arena.h - 26);
+          } else {
+            m.x += (dx / dist) * m.speed * dt;
+            m.y += (dy / dist) * m.speed * dt;
+            if (m.dashTimer <= 0 && dist < 340) {
+              const dashSpeed = m.speed * 2.75;
+              m.dashVx = (dx / dist) * dashSpeed;
+              m.dashVy = (dy / dist) * dashSpeed;
+              m.dashActive = 0.24;
+              m.dashTimer = m.dashCd;
+              m.hitFlash = 0.1;
+            }
+          }
+
+          if (dist < m.radius + state.author.radius && state.author.invuln <= 0) {
+            state.author.hp -= m.dmg;
+            state.author.invuln = 0.52;
+            state.shake = Math.max(state.shake, 9);
+            spawnParticles(state.author.x, state.author.y - 24, '#f43f5e', 10);
+            addFloatingText(state.author.x, state.author.y - 72, `-${formatNum(m.dmg)}`, '#fda4af');
+
+            if (state.author.hp <= 0) {
+              state.author.hp = 0;
+              saveProgress();
+              state.phase = 'ended';
+              syncLobbyUI();
+              el.endTitle.textContent = '💀 Возрождение';
+              el.endDesc.textContent = `Автор пал на ${state.level} уровне. Уровень сохранён — повторите бой или вернитесь в лобби.`;
+              el.btnRetryLevel.classList.remove('hidden');
+              showOverlayModal(el.gameoverScreen);
+              return;
+            }
+          }
+        }
+
+        updateAndrey(dt);
+
+        if (state.enemies.length === 0 && state.phase === 'playing') {
+          if (state.level >= 10 && !state.dialogueShown) {
+            state.dialogueShown = true;
+            state.andreyJoined = true;
+            saveProgress();
+            openDialogue();
+          } else {
+            onLevelCleared();
+          }
+        }
+
+        syncHUD();
+      }
+
+      function render(nowSec) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        ctx.clearRect(0, 0, rect.width, rect.height);
+
+        ctx.save();
+        if (state.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        }
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(state.arena.x, state.arena.y, state.arena.w, state.arena.h, 24);
+        ctx.stroke();
+
+        const isLobby = state.phase === 'lobby';
+        const authorX = isLobby ? rect.width * 0.5 : state.author.x;
+        const authorY = isLobby ? rect.height * 0.44 : state.author.y;
+
+        if (state.andreyJoined || state.level >= 10) {
+          const andreyX = isLobby ? authorX - 96 : state.author.x - 58;
+          const andreyY = isLobby ? authorY - 22 : state.author.y - 18;
+          const forming = state.andreySpikeState === 'forming' ? clamp(state.andreyTimer / 3, 0, 1) : 0;
+          drawAndreyCharacter(ctx, andreyX, andreyY, isLobby ? 1.25 : 1, state.author.walkPhase, forming);
+        }
+
+        for (const m of state.enemies) {
+          drawMonster(ctx, m, nowSec);
+        }
+
+        for (const s of state.spikes) {
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.angle);
+          ctx.fillStyle = '#09090b';
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(26, 0);
+          ctx.lineTo(-14, -10);
+          ctx.lineTo(-6, 0);
+          ctx.lineTo(-14, 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawAuthorCharacter(
+          ctx,
+          authorX,
+          authorY,
+          isLobby ? 1.3 : 1,
+          state.author.walkPhase,
+          state.author.attackAnim,
+          state.activeWeapon === 'scythe'
+        );
+
+        for (const sl of state.slashes) {
+          const alpha = clamp(sl.life / sl.maxLife, 0, 1);
+          ctx.save();
+          ctx.strokeStyle = sl.isScythe
+            ? `rgba(34, 211, 238, ${alpha * 0.85})`
+            : `rgba(96, 165, 250, ${alpha * 0.85})`;
+          ctx.lineWidth = sl.isScythe ? 14 : 9;
+          ctx.beginPath();
+          ctx.arc(sl.x, sl.y, sl.radius, sl.angle - sl.arc * 0.5, sl.angle + sl.arc * 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const p of state.particles) {
+          ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.font = '800 14px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        for (const ft of state.floatingTexts) {
+          ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      function loop(ts) {
+        if (!state.lastTime) state.lastTime = ts;
+        const dt = Math.min(0.05, (ts - state.lastTime) / 1000);
+        state.lastTime = ts;
+        const nowSec = ts / 1000;
+
+        update(dt, nowSec);
+        render(nowSec);
+        requestAnimationFrame(loop);
+      }
+
+      // ==================== ДЕЙСТВИЯ КНОПОК ====================
+      function startBattleFromLobby() {
+        clearMovementInputs();
+        hideOverlayModal(el.dialogueModal);
+        hideOverlayModal(el.victoryScreen);
+        hideOverlayModal(el.gameoverScreen);
+        state.phase = 'playing';
+        syncLobbyUI();
+        resizeCanvas();
+        state.author.x = state.arena.x + state.arena.w * 0.5;
+        state.author.y = state.arena.y + state.arena.h * 0.5;
+        state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+        state.author.hp = state.author.maxHp;
+        state.author.invuln = 0.4;
+        spawnLevel(state.level);
+        syncHUD();
+        showToast(`Уровень ${state.level} начался! Движение: WASD / ЦФЫВ`);
+      }
+
+      function toggleWeaponInLobby() {
+        if (state.phase !== 'lobby') {
+          showToast('Менять оружие можно только в лобби!');
+          return;
+        }
+        state.activeWeapon = state.activeWeapon === 'sword' ? 'scythe' : 'sword';
+        Sound.slash(state.activeWeapon === 'scythe');
+        saveProgress();
+        syncLobbyUI();
+        showToast(state.activeWeapon === 'scythe' ? 'Выбрана ледяная коса' : 'Выбран синий меч');
+      }
+
+      function upgradeSwordAction() {
+        if (state.coins < state.swordCost || state.swordDmg >= state.swordMax) return;
+        state.coins -= state.swordCost;
+        state.swordUpgrades++;
+        state.swordDmg = clamp(state.swordDmg + 42, 50, state.swordMax);
+        state.swordCost = nextUpgradeCost(state.swordCost);
+        checkScytheAwakening();
+        Sound.upgrade();
+        saveProgress();
+        syncLobbyUI();
+        syncHUD();
+        if (state.phase === 'upgrade') renderUpgradeModal();
+      }
+
+      function upgradeScytheAction() {
+        if (state.coins < state.scytheCost || state.scytheDmg >= state.scytheMax) return;
+        state.coins -= state.scytheCost;
+        state.scytheUpgrades++;
+        state.scytheDmg = clamp(state.scytheDmg + 50, 50, state.scytheMax);
+        state.scytheCost = nextUpgradeCost(state.scytheCost);
+        checkScytheAwakening();
+        Sound.upgrade();
+        saveProgress();
+        syncLobbyUI();
+        syncHUD();
+        if (state.phase === 'upgrade') renderUpgradeModal();
+      }
+
+      function resetGame() {
+        try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+        state.level = 1;
+        state.coins = 0;
+        state.coinRewardStep = 20;
+        state.lastLevelReward = 20;
+        state.phase = 'lobby';
+        state.dialogueShown = false;
+        state.activeWeapon = 'sword';
+        state.swordDmg = 50;
+        state.swordMax = 1000;
+        state.swordCost = 10;
+        state.swordUpgrades = 0;
+        state.scytheDmg = 50;
+        state.scytheMax = 1100;
+        state.scytheAwakened = false;
+        state.scytheCost = 10;
+        state.scytheUpgrades = 0;
+        state.andreyJoined = false;
+        state.andreySpikeState = 'idle';
+        state.andreyTimer = 0;
+        state.spikes = [];
+        state.enemies = [];
+        state.particles = [];
+        state.floatingTexts = [];
+        state.author.maxHp = BASE_AUTHOR_HP;
+        state.author.hp = BASE_AUTHOR_HP;
+        hideOverlayModal(el.victoryScreen);
+        hideOverlayModal(el.gameoverScreen);
+        hideOverlayModal(el.dialogueModal);
+        el.hudAndreyBox.classList.add('text-slate-400', 'border-slate-600/40');
+        el.hudAndreyBox.classList.remove('text-indigo-200', 'border-indigo-400/50', 'bg-indigo-950/70');
+        resizeCanvas();
+        syncLobbyUI();
+        syncHUD();
+        showToast('Прогресс сброшен');
+      }
+
+      const ACTION_MAP = {
+        btnPlay: startBattleFromLobby,
+        btnToggleWeapon: toggleWeaponInLobby,
+        btnUpgradeSword: upgradeSwordAction,
+        btnUpgradeSwordModal: upgradeSwordAction,
+        btnUpgradeScythe: upgradeScytheAction,
+        btnUpgradeScytheModal: upgradeScytheAction,
+        btnEquipSword: () => {
+          state.activeWeapon = 'sword';
+          saveProgress();
+          syncLobbyUI();
+          renderUpgradeModal();
+        },
+        btnEquipScythe: () => {
+          state.activeWeapon = 'scythe';
+          saveProgress();
+          syncLobbyUI();
+          renderUpgradeModal();
+        },
+        btnNextLevel: () => {
+          clearMovementInputs();
+          hideOverlayModal(el.victoryScreen);
+          state.level = Math.min(MAX_LEVEL, state.level + 1);
+          if (state.level >= 10) state.andreyJoined = true;
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+          saveProgress();
+          state.phase = 'playing';
+          syncLobbyUI();
+          resizeCanvas();
+          state.author.x = state.arena.x + state.arena.w * 0.5;
+          state.author.y = state.arena.y + state.arena.h * 0.5;
+          spawnLevel(state.level);
+          syncHUD();
+          showToast(`Некст левел: ${state.level}!`);
+        },
+        btnVictoryLobby: () => {
+          clearMovementInputs();
+          hideOverlayModal(el.victoryScreen);
+          state.level = Math.min(MAX_LEVEL, state.level + 1);
+          if (state.level >= 10) state.andreyJoined = true;
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+          saveProgress();
+          state.phase = 'lobby';
+          resizeCanvas();
+          syncLobbyUI();
+          syncHUD();
+        },
+        btnDialogueNext: () => {
+          if (state.dialogueIdx < DIALOGUE_LINES.length - 1) {
+            state.dialogueIdx++;
+            renderDialogueStep();
+          } else {
+            clearMovementInputs();
+            hideOverlayModal(el.dialogueModal);
+            state.phase = 'playing';
+            syncLobbyUI();
+            onLevelCleared();
+          }
+        },
+        btnScaleMode: () => {
+          state.safeScaling = !state.safeScaling;
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+          saveProgress();
+          syncLobbyUI();
+          syncHUD();
+          showToast(state.safeScaling ? 'Баланс: Safe' : 'Баланс: True Math');
+        },
+        btnSound: () => {
+          const on = Sound.toggle();
+          el.btnSound.textContent = on ? 'Звук: ВКЛ' : 'Звук: ВЫКЛ';
+        },
+        btnRestart: resetGame,
+        btnRetryLevel: () => {
+          clearMovementInputs();
+          hideOverlayModal(el.gameoverScreen);
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+          state.author.invuln = 0.6;
+          state.phase = 'playing';
+          syncLobbyUI();
+          resizeCanvas();
+          state.author.x = state.arena.x + state.arena.w * 0.5;
+          state.author.y = state.arena.y + state.arena.h * 0.5;
+          spawnLevel(state.level);
+          syncHUD();
+        },
+        btnPlayAgain: () => {
+          clearMovementInputs();
+          hideOverlayModal(el.gameoverScreen);
+          state.author.maxHp = getAuthorMaxHpForLevel(state.level);
+          state.author.hp = state.author.maxHp;
+          state.phase = 'lobby';
+          resizeCanvas();
+          syncLobbyUI();
+          syncHUD();
+        }
+      };
+
+      let lastFiredId = '';
+      let lastFiredTime = 0;
+
+      function runButtonAction(btn, e) {
+        if (!btn || btn.disabled) return false;
+        const fn = ACTION_MAP[btn.id];
+        if (!fn) return false;
+        const now = performance.now();
+        if (lastFiredId === btn.id && now - lastFiredTime < 260) return true;
+        lastFiredId = btn.id;
+        lastFiredTime = now;
+        if (e) e.stopPropagation();
+        try {
+          fn();
+          return true;
+        } catch (err) {
+          console.error(err);
+          return false;
+        }
+      }
+
+      document.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        const btn = e.target.closest('button[id]');
+        if (!btn || btn.dataset.pad) return;
+        runButtonAction(btn, e);
+      });
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[id]');
+        if (!btn || btn.dataset.pad) return;
+        runButtonAction(btn, e);
+      });
+
+      // Клавиатура
+      function mapKeyToCode(e) {
+        if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') {
+          return e.code;
+        }
+        const k = (e.key || '').toLowerCase();
+        if (k === 'w' || k === 'ц') return 'KeyW';
+        if (k === 'a' || k === 'ф') return 'KeyA';
+        if (k === 's' || k === 'ы' || k === 'в') return 'KeyS';
+        if (k === 'd') return 'KeyD';
+        return e.code;
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const mappedCode = mapKeyToCode(e);
+        state.keys[mappedCode] = true;
+
+        if (state.phase === 'playing' && (mappedCode === 'KeyW' || mappedCode === 'KeyA' || mappedCode === 'KeyS' || mappedCode === 'KeyD')) {
+          e.preventDefault();
+        }
+
+        const k = (e.key || '').toLowerCase();
+        if (e.code === 'KeyF' || k === 'f' || k === 'а') {
+          if (state.phase === 'lobby') {
+            e.preventDefault();
+            toggleWeaponInLobby();
+          }
+        }
+        if (e.code === 'Space' && state.phase === 'playing') {
+          e.preventDefault();
+          performAuthorAttack();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const mappedCode = mapKeyToCode(e);
+        state.keys[mappedCode] = false;
+        state.keys[e.code] = false;
+      });
+
+      window.addEventListener('blur', clearMovementInputs);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearMovementInputs();
+      });
+
+      // Тач-пад для мобильных устройств
+      if (touchPadEl) {
+        const setPad = (dir, active) => {
+          if (dir && dir in state.pad) state.pad[dir] = active;
+        };
+        touchPadEl.addEventListener('pointerdown', (e) => {
+          const btn = e.target.closest('button[data-pad]');
+          if (!btn) return;
+          e.preventDefault();
+          setPad(btn.dataset.pad, true);
+        });
+        const releasePad = (e) => {
+          const btn = e.target.closest('button[data-pad]');
+          if (btn) setPad(btn.dataset.pad, false);
+        };
+        touchPadEl.addEventListener('pointerup', releasePad);
+        touchPadEl.addEventListener('pointercancel', releasePad);
+        touchPadEl.addEventListener('pointerleave', releasePad);
+      }
+
+      // Мышь / Touch на холсте
+      function updatePointer(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        state.pointerWorld.x = clientX - rect.left;
+        state.pointerWorld.y = clientY - rect.top;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        updatePointer(e.clientX, e.clientY);
+        state.pointerDown = true;
+        if (state.phase === 'playing') performAuthorAttack();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        updatePointer(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('pointerup', () => {
+        state.pointerDown = false;
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // Старт
+      try {
+        loadProgress();
+        resizeCanvas();
+        syncLobbyUI();
+        syncHUD();
+      } catch (err) {
+        console.error(err);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
